@@ -8,7 +8,8 @@ import {
   type ReactNode,
 } from 'react';
 import { INBOX_ID, type AppState, type CardData, type ColumnData, type WorkspaceData } from './types';
-import { loadState, saveState, getStorageConfig, isTauri, loadStateFromDb, saveStateToDb, pingNeon } from './storage';
+import { isDesktop } from './desktop';
+import { loadState, saveState, getStorageConfig, loadStateFromDb, saveStateToDb, pingNeon } from './storage';
 
 export const WORKSPACE_COLORS = [
   '#0a84ff',
@@ -399,7 +400,7 @@ const NEON_PING_INTERVAL = 60_000; // 60 segundos
 
 async function loadStateFromProvider(): Promise<AppState | null> {
   const config = await getStorageConfig();
-  if (config.provider === 'neon' && config.neonConnectionString && isTauri()) {
+  if (config.provider === 'neon' && config.neonConnectionString && isDesktop()) {
     // Hacer ping de "despertar" antes de cargar si la DB podría estar suspendida
     try {
       await pingNeon(config.neonConnectionString);
@@ -417,7 +418,7 @@ async function loadStateFromProvider(): Promise<AppState | null> {
 
 async function saveStateToProvider(state: AppState): Promise<void> {
   const config = await getStorageConfig();
-  if (config.provider === 'neon' && config.neonConnectionString && isTauri()) {
+  if (config.provider === 'neon' && config.neonConnectionString && isDesktop()) {
     try {
       await saveStateToDb(config.neonConnectionString, state);
       return;
@@ -467,7 +468,7 @@ export function BoardProvider({ children }: { children: ReactNode }) {
 
     const setupPing = async () => {
       const config = await getStorageConfig();
-      if (config.provider !== 'neon' || !config.neonConnectionString || !isTauri()) return;
+      if (config.provider !== 'neon' || !config.neonConnectionString || !isDesktop()) return;
 
       // Ping inicial (despierta DB suspendida)
       pingNeon(config.neonConnectionString).catch(() => {

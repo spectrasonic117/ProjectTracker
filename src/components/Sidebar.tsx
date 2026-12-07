@@ -16,15 +16,13 @@ import {
   Trash2,
 } from 'lucide-react';
 import { INBOX_ID } from '../lib/types';
+import { desktopCall, isDesktop } from '../lib/desktop';
 import { parseState, getStorageConfig, type StorageConfig } from '../lib/storage';
 import { useBoard } from '../lib/store';
 import { useConfirm } from '../lib/confirm';
 import { useTheme } from '../lib/useTheme';
 import { CardComposer, SortableCard } from './Card';
 import { SettingsDialog } from './SettingsDialog';
-
-/** true cuando el frontend corre dentro del shell nativo de Tauri (app de escritorio). */
-const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 interface SidebarProps {
   collapsed: boolean;
@@ -183,10 +181,9 @@ function SidebarFooter({ onStorageChange }: { onStorageChange: () => void }) {
     const contents = JSON.stringify(state, null, 2);
     const fileName = `project-tracker-${new Date().toISOString().slice(0, 10)}.json`;
 
-    if (isTauri) {
+    if (isDesktop()) {
       try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        await invoke('export_state_json', { contents, fileName });
+        await desktopCall('ExportBackup', contents, fileName);
       } catch (error) {
         await showNativeError('No se pudo exportar', error);
       }
@@ -204,11 +201,10 @@ function SidebarFooter({ onStorageChange }: { onStorageChange: () => void }) {
 
   /** Importa datos: diálogo de apertura nativo en escritorio, `<input type="file">` en la web. */
   const handleImport = async () => {
-    if (isTauri) {
+    if (isDesktop()) {
       try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const raw = await invoke<string | null>('import_state_json');
-        if (raw) await importText(raw);
+        const raw = await desktopCall('ImportBackup');
+        if (raw !== null) await importText(raw);
       } catch (error) {
         await showNativeError('No se pudo importar', error);
       }

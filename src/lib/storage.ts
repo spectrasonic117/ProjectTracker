@@ -1,13 +1,14 @@
+import { desktopCall } from './desktop';
 import type { AppState, ColumnData, StorageConfig, StorageProvider, WorkspaceData } from './types';
 
 /**
  * Persistencia de la app. El estado se guarda en localStorage (JSON) o, si el
  * usuario lo elige en Ajustes, en una base de datos PostgreSQL (Neon) a través
- * de los comandos nativos de Tauri. El resto de la aplicación solo consume este
+ * del servicio nativo de Wails. El resto de la aplicación solo consume este
  * módulo, por lo que cambiar de proveedor no afecta al store ni a los componentes.
  *
  * La configuración sensible (connection string de Neon) se cifra en localStorage
- * usando AES-GCM con una clave derivada del dispositivo.
+ * usando AES-GCM con una clave almacenada en el mismo webview.
  */
 
 export type { StorageConfig, StorageProvider };
@@ -18,11 +19,6 @@ const CRYPTO_KEY_KEY = 'project-tracker/crypto/key/v1';
 
 const HEX_COLOR = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i;
 const DEFAULT_COLOR = '#0a84ff';
-
-/** true cuando el frontend corre dentro del shell nativo de Tauri (app de escritorio). */
-export function isTauri(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-}
 
 /* ------------------------------- crypto helpers ----------------------------- */
 
@@ -155,60 +151,25 @@ export function saveState(state: AppState): void {
   }
 }
 
-/* ------------------------------- Neon (Tauri) ------------------------------- */
+/* ------------------------------- Neon (Wails) ------------------------------- */
 
-/** Comprueba que la cadena de conexión a Neon es válida. Solo en escritorio. */
-export async function testNeonConnection(connectionString: string): Promise<void> {
-  if (!isTauri()) throw new Error('La base de datos externa solo está disponible en la app de escritorio.');
-  // Import dinámica: @tauri-apps/api/core solo funciona dentro del webview de Tauri, no en builds web.
-  const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('test_neon_connection', { config: { connectionString } });
+/** Checks database connectivity without creating or modifying the schema. */
+export function testNeonConnection(connectionString: string): Promise<void> {
+  return pingNeon(connectionString);
 }
 
-/** Envía un ping a Neon para "despertar" la DB si está suspendida
- *  y mantenerla activa (evita suspensión por inactividad en planes gratuitos). */
-export async function pingNeon(connectionString: string): Promise<void> {
-  if (!isTauri()) throw new Error('La base de datos externa solo está disponible en la app de escritorio.');
-  // Import dinámica: @tauri-apps/api/core solo funciona dentro del webview de Tauri, no en builds web.
-  const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('ping_neon', { config: { connectionString } });
+export function pingNeon(connectionString: string): Promise<void> {
+  return desktopCall('Ping', connectionString);
 }
 
-/** Carga el estado desde Neon. Devuelve null si aún no hay datos guardados. */
+/** Loads the saved board, or null when the database is empty. */
 export async function loadStateFromDb(connectionString: string): Promise<AppState | null> {
-  if (!isTauri()) throw new Error('La base de datos externa solo está disponible en la app de escritorio.');
-  // Import dinámica: @tauri-apps/api/core solo funciona dentro del webview de Tauri, no en builds web.
-  const { invoke } = await import('@tauri-apps/api/core');
-  const raw = await invoke<string | null>('load_state_from_db', { config: { connectionString } });
+  const raw = await desktopCall('Load', connectionString);
   return raw ? parseState(raw) : null;
 }
 
-/** Convierte el estado normalizado en filas planas para la DB relacional. */
-export class DB {
-  static toDbPayloads(state: AppState) {
-    const activeWorkspaceId =
-      state.activeWorkspaceId && state.workspaces[state.activeWorkspaceId] ? state.activeWorkspaceId : null;
-    return {
-      cards: Object.values(state.cards).map((c) => ({ ...c })),
-      columns: state.workspaceIds.flatMap((wsId) =>
-        (state.workspaces[wsId]?.columnIds ?? []).map((cid) => {
-          const col = state.columns[cid];
-          return col
-            ? { id: col.id, workspaceId: wsId, title: col.title, cardIds: col.cardIds }
-            : ({ id: cid, workspaceId: wsId, title: 'Sin título', cardIds: [] } as ColumnData & { workspaceId: string });
-        })
-      ),
-      workspaces: state.workspaceIds.map((id) => ({ ...state.workspaces[id] })),
-      prefs: { activeWorkspaceId },
-    };
-  }
-}
-
-export async function saveStateToDb(connectionString: string, state: AppState): Promise<void> {
-  if (!isTauri()) throw new Error('La base de datos externa solo está disponible en la app de escritorio.');
-  // Import dinámica: @tauri-apps/api/core solo funciona dentro del webview de Tauri, no en builds web.
-  const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('save_state_to_db', { config: { connectionString }, ...DB.toDbPayloads(state) });
+export function saveStateToDb(connectionString: string, state: AppState): Promise<void> {
+  return desktopCall('Save', connectionString, JSON.stringify(state));
 }
 
 /**

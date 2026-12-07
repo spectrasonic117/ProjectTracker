@@ -20,27 +20,30 @@ bun run preview
 
 Otros comandos: `bun run check` (typecheck con `astro check`).
 
-## App de escritorio (Rust + Tauri)
+## App de escritorio (Go + Wails v3)
 
-La misma interfaz web corre como aplicación nativa mediante **Tauri 2**
-(el shell Rust vive en [`src-tauri/`](src-tauri); los datos siguen en localStorage
-del webview y exportar/importar usa diálogos nativos de archivos).
+La app usa la misma interfaz que el sitio web, con diálogos nativos y acceso opcional a PostgreSQL/Neon.
+En macOS necesitás **Go 1.26 o posterior**, Bun y Xcode Command Line Tools.
 
 ```bash
-bun install
-bun run desktop:dev      # ventana nativa con recarga en vivo (http://localhost:4321)
-bun run desktop:build    # compila la app nativa en release
+bun install --frozen-lockfile
+bun run desktop:dev    # compila y abre la ventana; repetí para aplicar cambios
+bun run desktop:build  # genera bin/ProjectTracker.app en macOS
 ```
 
-`bun run desktop:build` ejecuta primero `bun run build` (Astro) y produce:
+En macOS, abrí `bin/ProjectTracker.app` desde Finder. El bundle tiene firma ad hoc para uso local;
+no es un instalador notarizado. En Windows y Linux el script genera un ejecutable en `bin/`
+y requiere las [dependencias de Wails](https://v3.wails.io/getting-started/installation/) para la plataforma.
+Para recarga en vivo de la interfaz web, usá `bun run dev`.
 
-- `src-tauri/target/release/bundle/macos/ProjectTracker.app`
-- `src-tauri/target/release/bundle/dmg/ProjectTracker_0.1.0_aarch64.dmg`
-- (en Windows/Linux se generan los instaladores equivalentes: `.msi`/`.exe`, `.deb`/`.AppImage`)
+### Pasar tus datos desde la app anterior
 
-Para compilar necesitas las dependencias habituales de Tauri (en macOS, Xcode Command
-Line Tools). El icono fuente está en [`src-tauri/icons/app-icon.svg`](src-tauri/icons/app-icon.svg);
-para regenerar todos los tamaños: `bunx tauri icon src-tauri/icons/app-icon.svg`.
+- **Tablero local:** en la app anterior, usá **Exportar datos (JSON)** en el pie de la barra lateral.
+  Abrí ese archivo con **Importar datos (JSON)** en la app nueva y confirmá el reemplazo del tablero.
+  El almacenamiento del webview no se copia automáticamente; conservá la app anterior hasta verificar el import.
+- **Neon:** volvé a ingresar y probar la misma URL en **Ajustes de almacenamiento**. El esquema v2 no cambia.
+  Si la base todavía usa el formato v1, la app lo migra en una transacción y conserva `app_state_v1_backup`.
+  Las credenciales no se incluyen en el JSON del tablero. Hacé un respaldo antes de abrir una base de producción.
 
 ## Despliegue en GitHub Pages
 
@@ -69,13 +72,22 @@ automáticamente en **https://spectrasonic117.github.io/ProjectTracker/** con ca
   del formato (los ids huérfanos se descartan automáticamente). Ideal para mover los datos entre computadoras.
 - Persistencia en **localStorage** (clave `project-tracker/state/v1`).
 
-## Datos y futura base de datos
+## Persistencia y verificación
 
-Todo el estado vive en un reducer normalizado (`src/lib/store.tsx`) y la persistencia está
-aislada en **`src/lib/storage.ts`**: la app solo consume `loadState()` / `saveState()`.
+El estado vive en `src/lib/store.tsx`. La app guarda en `localStorage` por defecto;
+la versión de escritorio puede usar PostgreSQL a través de `internal/desktop` e `internal/database`.
+En el navegador se mantienen la importación y exportación web, sin acceso nativo a PostgreSQL.
 
-Para conectar una base de datos más adelante basta con reemplazar esas dos funciones por
-llamadas a tu API/endpoints — ni los componentes ni el store necesitan cambios.
+```bash
+bun run check
+bun run build             # genera dist/, que Go embebe en la app de escritorio
+go test ./...
+```
+
+Las pruebas de integración de PostgreSQL se ejecutan con
+`PROJECTTRACKER_TEST_PG_SOCKET=/ruta/al/socket go test ./internal/database -count=1 -v`.
+Usá un servidor descartable con una base `projecttracker_test`; las pruebas crean y eliminan
+sus propios esquemas. Sin esa variable se omiten las pruebas de integración.
 
 ## Estructura
 
@@ -98,9 +110,9 @@ src/
 ├── layouts/Layout.astro
 ├── pages/index.astro
 └── styles/global.css   # Tailwind v4 + clases compartidas estilo Apple
-src-tauri/              # shell nativo (Tauri 2 + Rust)
-├── src/lib.rs          # ventana principal + comandos export/import nativos
-├── tauri.conf.json     # configuración de la app y del bundle
-├── capabilities/       # permisos del webview
-└── icons/              # iconos generados (fuente: app-icon.svg)
+main.go                 # ventana y archivos web embebidos
+internal/desktop/       # servicio Wails y diálogos de archivos
+internal/database/      # PostgreSQL: esquema, lecturas, escrituras y migración
+build/                  # iconos y metadatos del bundle macOS
+scripts/desktop.ts      # compilación y empaquetado
 ```

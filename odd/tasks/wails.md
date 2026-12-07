@@ -9,10 +9,12 @@ Branch: `wails`. Delivery: local work units; `ask-on-risk` if publishing is requ
 
 ## Tasks
 
-- T1 — S2–S3 — Port and test PostgreSQL persistence in Go, preserving v2 and legacy v1 data — inline — in progress — commit: pending — Risk: item 1 (database migration and transactional writes).
-- T2 — S1–S3 — Integrate Wails runtime, native dialogs and packaging; remove the former native stack; verify desktop and web — inline — pending — commit: pending — Risk: item 5 (desktop build and runtime dependencies).
+- T1 — S2–S3 — Port and test PostgreSQL persistence in Go, preserving v2 and legacy v1 data — inline — blocked on external verification — commit: `433272e` — Risk: item 1 (database migration and transactional writes).
+- T2 — S1–S3 — Integrate Wails runtime, native dialogs and packaging; remove the former native stack; verify desktop and web — inline — in progress — commit: pending — Risk: item 5 (desktop build and runtime dependencies).
 
 ## Log
 
 - L1 — crea una rama llamada `wails` donde reescribiremos el proyeto de rust a go usando `Wails V3` por lo tanto, tenemos que quitar todo de rust y tauri para que funcione con Wails, al final debe de salir una app usable, revisa cuidadosamente todo para que funcione correctamente
 - L2 — `wails` created from clean `master`. Existing browser data and JSON format stay unchanged. Transfer previous desktop-only data via the existing JSON export/import, without modifying the previous installation or accessing its private data. Keep the PostgreSQL schema and verify migration against a disposable database.
+- L3 — T1 RED: missing Go Store; GREEN: local PostgreSQL 17 integration tests passed (ordered data, invalid-write rollback, v1 preservation, archive conflict rollback). Independent verifier exhausted isolated setup with zero probes. Native assessment: `high`, `high_risk`; consent granted, but provider refused the refuter submission without approval (`review-748656e1fbcc2f2b`), no automatic retry. T2 proceeds independently.
+- L4 — T2 removed the old source, lockfiles and build configuration. Native embed regression RED: all `/_astro/` requests returned HTTP 404; GREEN after `all:dist`, with all entrypoints returning 200 and the packaged desktop board visibly rendered. App bundle, ad hoc signature, Bun typecheck, Go suite and vet passed. Independent verifier ran the asset test and found no T2 blocker. Browser smoke created a card and found it after reload. GUI input needs macOS Accessibility permission; native interactive dialogs not exercised.
